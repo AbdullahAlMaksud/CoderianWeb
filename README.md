@@ -1,14 +1,39 @@
-# CodeReview Bot
+# Coderian 🚀
 
-AI-powered code review tool using Google Gemini 2.5 Flash (free tier).
+AI-powered code review tool using Google Gemini 2.5 Flash (free tier) built with Next.js and Monaco Editor.
 
 Paste code, get instant feedback on bugs, security issues, and improvements.
 
-## Setup
+---
+
+## Features ✨
+
+- **Animated Brand Logo**: Staggered path-drawing logo animation on page load, dynamically matching the active theme's accent color.
+- **Dynamic VS Code Themes**: Choose from popular themes:
+  - VS Code Dark (Default)
+  - One Dark Pro
+  - Dracula
+  - Monokai
+  - GitHub Light (Light mode)
+- **Theme Cycling Shortcut**: Press the `d` / `D` key (or `ড` / `ঢ` on Bengali layouts) to cycle themes instantly when focus is outside the code editor.
+- **Smart Select Triggers**:
+  - Capitalized language select trigger showing proper names (e.g. JavaScript, Go).
+  - Prepended icon guides on header dropdowns.
+- **Bilingual Reviews**: Receive reviews and recommendations in **English** or **বাংলা** (Bengali).
+- **Flexible UI Layout**:
+  - Fluid code editor canvas powered by Monaco.
+  - Collapsible findings sidebar, smoothly scrollable and responsive under all zoom levels.
+  - Export reviews directly to **Markdown (.md)** and **PDF** formats.
+
+---
+
+## Setup ⚙️
+
+This project is built and optimized exclusively for **Bun**.
 
 ### 1. Install dependencies
 ```bash
-npm install
+bun install
 ```
 
 ### 2. Add your Gemini API key
@@ -16,46 +41,23 @@ npm install
 cp .env.local.example .env.local
 ```
 
-Then open `.env.local` and replace `your_gemini_api_key_here` with your key.
+Open `.env.local` and replace `your_gemini_api_key_here` with your API key.
 
-**Get a free API key:** https://aistudio.google.com/app/apikey
-(No credit card required)
+> 💡 **Get a free API key:** [Google AI Studio](https://aistudio.google.com/app/apikey) (No credit card required)
 
-### 3. Run
+### 3. Run Development Server
 ```bash
-npm run dev
+bun dev
 ```
 
-Open http://localhost:3000
+Open [http://localhost:3000](http://localhost:3000) inside your browser.
 
-## Free Tier Limits (Gemini 2.5 Flash)
+---
 
-- 10 requests/minute
-- 250 requests/day
-- No credit card needed
-
-## Tech Stack
-
-- **Next.js 15** — framework
-- **Monaco Editor** — VS Code's editor in the browser
-- **Google Gemini 2.5 Flash** — AI review engine
-- **TypeScript** — type safety
-- **Tailwind CSS** — styling
-
-## Features
-
-- Syntax-highlighted editor (Monaco)
-- Bug, security, warning & suggestion detection
-- Quality score (0–100)
-- Inline fix suggestions with copy button
-- 4 sample snippets to try instantly
-- Language auto-detect or manual select
-
-## Deploy to Vercel
+## Deploy to Vercel 🚀
 
 ```bash
-npm i -g vercel
-vercel
+bunx vercel
 ```
 
-Add `GEMINI_API_KEY` in Vercel environment variables.
+Add your `GEMINI_API_KEY` to the Vercel project environment variables.

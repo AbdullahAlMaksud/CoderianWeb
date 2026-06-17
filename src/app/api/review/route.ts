@@ -1,0 +1,57 @@
+import { NextRequest, NextResponse } from "next/server"
+import { reviewCode } from "@/lib/gemini"
+import type { Language } from "@/types/review"
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json()
+    const { code, language, feedbackLanguage } = body as {
+      code: string
+      language: Language
+      feedbackLanguage?: "en" | "bn"
+    }
+
+    if (!code || typeof code !== "string") {
+      return NextResponse.json(
+        { error: "Missing or invalid `code` field" },
+        { status: 400 }
+      )
+    }
+
+    if (code.trim().length < 5) {
+      return NextResponse.json(
+        { error: "Code is too short to review" },
+        { status: 400 }
+      )
+    }
+
+    if (code.length > 20000) {
+      return NextResponse.json(
+        { error: "Code is too long (max 20,000 characters)" },
+        { status: 400 }
+      )
+    }
+
+    const result = await reviewCode(code, language ?? "auto", feedbackLanguage ?? "en")
+    return NextResponse.json(result)
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Unknown error occurred"
+
+    if (message.includes("GEMINI_API_KEY")) {
+      return NextResponse.json(
+        { error: "API key not configured. Add GEMINI_API_KEY to .env.local" },
+        { status: 500 }
+      )
+    }
+
+    if (message.includes("JSON")) {
+      return NextResponse.json(
+        { error: "Failed to parse AI response. Please try again." },
+        { status: 500 }
+      )
+    }
+
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}

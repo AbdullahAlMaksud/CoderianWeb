@@ -178,11 +178,11 @@ export default function Home() {
         {/* Top Header - Configuration Controls */}
         <header
           style={{
-            height: 52,
-            borderBottom: "1px solid var(--border)",
+            height: 64,
+            borderBottom: "0px solid var(--border)",
             display: "flex",
             alignItems: "center",
-            padding: "0 16px",
+            padding: "0 1px",
             gap: 16,
             flexShrink: 0,
           }}
@@ -203,13 +203,13 @@ export default function Home() {
             {/* Code Language Dropdown */}
             <div className="flex items-center gap-1.5">
               <Select value={language} onValueChange={(val) => setLanguage(val as Language)}>
-                <SelectTrigger className="h-8 bg-[var(--surface2)] text-xs border border-[var(--border)] w-[140px] flex items-center gap-1.5">
+                <SelectTrigger className="h-8 text-xs rounded-md bg-primary-foreground w-fit flex items-center gap-1.5">
                   <Code className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                   <SelectValue placeholder="Select Language">
                     {LANGUAGES.find((l) => l.value === language)?.label || "Select Language"}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="bg-primary-foreground rounded-md border-0 focus:ring-0 focus:outline-none">
                   {LANGUAGES.map((l) => (
                     <SelectItem key={l.value} value={l.value}>
                       {l.label}

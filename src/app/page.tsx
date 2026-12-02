@@ -5,6 +5,7 @@ import dynamic from "next/dynamic"
 import { Check, ChevronDown, Code2, CornerDownRight, GitPullRequest, LoaderCircle, MessageSquare, Moon, Send, Sun } from "lucide-react"
 import { AnimatedLogo } from "@/components/AnimatedLogo"
 import { ReviewPanel } from "@/components/ReviewPanel"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SAMPLE_SNIPPETS } from "@/lib/samples"
 import type { Language, ReviewResult } from "@/types/review"
 
@@ -46,6 +47,12 @@ type ReviewReply = { status: "loading" } | { status: "success"; result: ReviewRe
 type ReviewTurn = { id: number; code: string; language: Language; feedbackLanguage: FeedbackLanguage; reply: ReviewReply }
 
 const EDITOR_THEME_NAMES = Object.keys(EDITOR_THEMES) as EditorTheme[]
+const LANGUAGE_OPTIONS = Object.entries(LANGUAGES).map(([value, label]) => ({ value, label }))
+const SAMPLE_OPTIONS = [
+  { value: "average.js", label: "Average" },
+  ...Object.keys(SAMPLE_SNIPPETS).map((name) => ({ value: name, label: name })),
+]
+const THEME_OPTIONS = EDITOR_THEME_NAMES.map((value) => ({ value, label: EDITOR_THEMES[value] }))
 const MAX_CODE_LENGTH = 20_000
 const SOURCE_URL = "https://github.com/AbdullahAlMaksud/coderian-web"
 
@@ -124,7 +131,7 @@ export default function Home() {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing || event.defaultPrevented) return
       if (!["d", "ড", "ঢ"].includes(event.key.toLowerCase()) && event.code !== "KeyD") return
       const target = event.target
-      if (target instanceof Element && target.closest("input, textarea, select, [contenteditable], .monaco-editor")) return
+      if (target instanceof Element && target.closest("input, textarea, [role=combobox], [role=listbox], [contenteditable], .monaco-editor")) return
       const nextIndex = (EDITOR_THEME_NAMES.indexOf(activeEditorTheme) + 1) % EDITOR_THEME_NAMES.length
       changeEditorTheme(EDITOR_THEME_NAMES[nextIndex])
     }
@@ -238,31 +245,14 @@ export default function Home() {
                 <span className="code-count" id="code-count" data-invalid={invalidLength}>{code.length.toLocaleString("en-US")} / 20,000</span>
               </div>
               <div className="editor-toolbar">
-                <label className="editor-select">
-                  <span>Language</span>
-                  <select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
-                    {Object.entries(LANGUAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                  <ChevronDown size={13} aria-hidden="true" />
-                </label>
-                <label className="editor-select">
-                  <span>Sample</span>
-                  <select value={sample} onChange={(event) => loadSample(event.target.value)}>
-                    <option value="" disabled>Choose sample</option>
-                    <option value="average.js">Average</option>
-                    {Object.keys(SAMPLE_SNIPPETS).map((name) => <option key={name}>{name}</option>)}
-                  </select>
-                  <ChevronDown size={13} aria-hidden="true" />
-                </label>
-                <label className="editor-select">
-                  <span>Editor theme</span>
-                  <select value={activeEditorTheme} onChange={(event) => changeEditorTheme(event.target.value as EditorTheme)} title="Press D outside the editor to cycle themes">
-                    {EDITOR_THEME_NAMES.map((name) => <option key={name} value={name}>{EDITOR_THEMES[name]}</option>)}
-                  </select>
-                  <ChevronDown size={13} aria-hidden="true" />
-                </label>
+                <EditorSelect id="source-language" label="Language" items={LANGUAGE_OPTIONS} value={language}
+                  onChange={(value) => setLanguage(value as Language)} />
+                <EditorSelect id="source-sample" label="Sample" items={SAMPLE_OPTIONS} value={sample || null}
+                  placeholder="Choose sample" onChange={loadSample} />
+                <EditorSelect id="source-theme" label="Editor theme" items={THEME_OPTIONS} value={activeEditorTheme}
+                  title="Press D outside the editor to cycle themes" onChange={(value) => changeEditorTheme(value as EditorTheme)} />
               </div>
-              <div className="editor-container">
+              <div className="editor-container" data-lenis-prevent>
                 <MonacoEditor
                   height="100%"
                   language={language === "auto" ? "javascript" : language}
@@ -279,6 +269,10 @@ export default function Home() {
                     minimap: { enabled: false },
                     scrollBeyondLastLine: false,
                     renderLineHighlight: "gutter",
+                    scrollbar: {
+                      verticalScrollbarSize: 6,
+                      horizontalScrollbarSize: 6,
+                    },
                     overviewRulerLanes: 0,
                     padding: { top: 18, bottom: 18 },
                     wordWrap: "on",
@@ -310,7 +304,7 @@ export default function Home() {
                   <button type="button" className="text-action reset-thread" disabled={reviewing} onClick={() => setTurns([])}>Clear thread</button>
                 )}
               </div>
-              <div className="thread-feed" ref={thread}>
+              <div className="thread-feed" ref={thread} data-lenis-prevent>
                 {turns.length === 0 ? (
                   <div className="thread-empty">
                     <div className="empty-mark" aria-hidden="true"><GitPullRequest size={24} strokeWidth={1.4} /></div>
@@ -321,13 +315,13 @@ export default function Home() {
                   <article key={id} className="review-turn" aria-label={"Review " + id}>
                     <details className="submitted-code">
                       <summary><Code2 size={15} aria-hidden="true" /><span>{LANGUAGES[submittedLanguage]} snippet</span><ChevronDown size={14} aria-hidden="true" /></summary>
-                      <pre><code>{submittedCode}</code></pre>
+                      <pre data-lenis-prevent><code>{submittedCode}</code></pre>
                     </details>
                     <div className="review-reply">
                       <p className="reply-label"><span aria-hidden="true"><AnimatedLogo size={17} /></span> Coderian</p>
                       {reply.status === "loading" && <p className="reply-state" role="status"><LoaderCircle size={16} className="loading-icon" aria-hidden="true" /> Reviewing your code…</p>}
                       {reply.status === "error" && <p className="reply-state" role="alert">{reply.error}</p>}
-                      {reply.status === "success" && <ReviewPanel result={reply.result} narrativeLanguage={responseLanguage} />}
+                      {reply.status === "success" && <ReviewPanel result={reply.result} narrativeLanguage={responseLanguage} reviewNumber={id} />}
                     </div>
                   </article>
                 ))}
@@ -342,6 +336,34 @@ export default function Home() {
         <a className="text-action" href="https://abdullahalmaksud.com/" target="_blank" rel="noreferrer">By Abdullah Al Maksud</a>
       </footer>
     </>
+  )
+}
+
+interface EditorSelectProps {
+  id: string
+  label: string
+  value: string | null
+  items: { value: string; label: string }[]
+  onChange: (value: string) => void
+  placeholder?: string
+  title?: string
+}
+
+function EditorSelect({ id, label, value, items, onChange, placeholder, title }: EditorSelectProps) {
+  return (
+    <div className="editor-select">
+      <label id={id + "-label"} htmlFor={id}>{label}</label>
+      <Select items={items} value={value} onValueChange={(next) => next !== null && onChange(next)} modal={false}>
+        <SelectTrigger id={id} title={title} aria-labelledby={id + "-label"} className="editor-select-trigger">
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent align="start" alignItemWithTrigger={false} className="editor-select-menu" data-lenis-prevent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value} className="editor-select-option">{item.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }
 

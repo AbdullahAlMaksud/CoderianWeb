@@ -137,7 +137,7 @@ export function IssueCard({ issue, index, narrativeLanguage }: IssueCardProps) {
                 </Button>
               </div>
               {copyFailed && <p role="status">Clipboard unavailable. Select the fix to copy it manually.</p>}
-              <pre><code>{issue.fix}</code></pre>
+              <pre data-lenis-prevent><code>{issue.fix}</code></pre>
             </div>
           )}
         </div>

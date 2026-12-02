@@ -1,6 +1,9 @@
 "use client"
 
+import { useState } from "react"
+import { Download, LoaderCircle } from "lucide-react"
 import type { ReviewResult } from "@/types/review"
+import { downloadReport, reviewMarkdown } from "@/lib/review-report"
 import { ScoreRing } from "./ScoreRing"
 import { IssueCard } from "./IssueCard"
 import { Button } from "@/components/ui/button"
@@ -8,9 +11,10 @@ import { Button } from "@/components/ui/button"
 interface ReviewPanelProps {
   result: ReviewResult
   narrativeLanguage: "en" | "bn"
+  reviewNumber: number
 }
 
-export function ReviewPanel({ result, narrativeLanguage }: ReviewPanelProps) {
+export function ReviewPanel({ result, narrativeLanguage, reviewNumber }: ReviewPanelProps) {
   const counts = {
     danger: result.issues.filter((i) => i.severity === "danger").length,
     warning: result.issues.filter((i) => i.severity === "warning").length,
@@ -18,195 +22,27 @@ export function ReviewPanel({ result, narrativeLanguage }: ReviewPanelProps) {
     success: result.issues.filter((i) => i.severity === "success").length,
   }
 
-  const exportToMarkdown = () => {
-    if (!result) return
-    
-    let md = `# Code Review Findings\n\n`
-    md += `**Score:** ${result.score}/100 (${result.score >= 80 ? "Great" : result.score >= 60 ? "Good" : result.score >= 40 ? "Fair" : "Poor"})\n`
-    md += `**Language:** ${result.language}\n`
-    md += `**Summary:** ${result.summary}\n\n`
-    md += `## Review Details\n\n`
-    
-    result.issues.forEach((issue, index) => {
-      md += `### ${index + 1}. [${issue.severity.toUpperCase()}] ${issue.title}\n`
-      md += `- **Line:** ${issue.line}${issue.endLine && issue.endLine !== issue.line ? `-${issue.endLine}` : ""}\n`
-      md += `- **Explanation:** ${issue.explanation}\n`
-      if (issue.fix) {
-        md += `- **Recommended Fix:**\n  \`\`\`${result.language.toLowerCase()}\n  ${issue.fix.split('\n').join('\n  ')}\n  \`\`\`\n`
-      }
-      md += `\n---\n\n`
-    })
-    
-    const blob = new Blob([md], { type: "text/markdown;charset=utf-8;" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.setAttribute("download", `code-review-findings.md`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const [isExporting, setIsExporting] = useState(false)
+  const [exportError, setExportError] = useState(false)
+  const reportName = "coderian-review-" + reviewNumber
+
+  function exportToMarkdown() {
+    const blob = new Blob([reviewMarkdown(result)], { type: "text/markdown;charset=utf-8" })
+    downloadReport(blob, reportName + ".md")
   }
 
-  const exportToPDF = () => {
-    if (!result) return
-    
-    const printWindow = window.open("", "_blank")
-    if (!printWindow) return
-    printWindow.opener = null
-    
-    let html = `
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <title>Code Review Findings</title>
-          <style>
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              color: #1f2937;
-              padding: 40px;
-              line-height: 1.5;
-              background: #ffffff;
-            }
-            h1 {
-              font-size: 24px;
-              color: #111827;
-              border-bottom: 2px solid #e5e7eb;
-              padding-bottom: 12px;
-              margin-bottom: 20px;
-            }
-            .meta {
-              background: #f9fafb;
-              border: 1px solid #e5e7eb;
-              border-radius: 8px;
-              padding: 16px;
-              margin-bottom: 30px;
-            }
-            .meta-item {
-              margin-bottom: 8px;
-            }
-            .meta-item strong {
-              color: #374151;
-            }
-            .score {
-              font-size: 20px;
-              font-weight: bold;
-              color: ${result.score >= 80 ? "#10b981" : result.score >= 40 ? "#f59e0b" : "#ef4444"};
-            }
-            .issue-card {
-              border: 1px solid #e5e7eb;
-              border-radius: 8px;
-              padding: 16px;
-              margin-bottom: 20px;
-              page-break-inside: avoid;
-            }
-            .issue-header {
-              display: flex;
-              align-items: center;
-              gap: 10px;
-              margin-bottom: 10px;
-            }
-            .issue-title {
-              font-size: 16px;
-              font-weight: bold;
-              color: #111827;
-            }
-            .severity-badge {
-              font-size: 11px;
-              font-weight: 600;
-              padding: 2px 8px;
-              border-radius: 99px;
-              text-transform: uppercase;
-            }
-            .severity-danger { background: #fee2e2; color: #ef4444; }
-            .severity-warning { background: #fef3c7; color: #d97706; }
-            .severity-info { background: #e0f2fe; color: #0284c7; }
-            .severity-success { background: #dcfce7; color: #16a34a; }
-            .issue-line {
-              font-size: 12px;
-              color: #6b7280;
-              margin-bottom: 10px;
-            }
-            .issue-explanation {
-              font-size: 14px;
-              color: #4b5563;
-              margin-bottom: 12px;
-            }
-            pre {
-              background: #f3f4f6;
-              border: 1px solid #e5e7eb;
-              border-radius: 6px;
-              padding: 12px;
-              font-family: monospace;
-              font-size: 12px;
-              overflow-x: auto;
-              white-space: pre-wrap;
-              word-break: break-all;
-            }
-          </style>
-        </head>
-        <body>
-          <h1>Code Review Findings Report</h1>
-          <div class="meta">
-            <div class="meta-item"><strong>Score:</strong> <span class="score">${escapeHtml(String(result.score))}</span>/100</div>
-            <div class="meta-item"><strong>Language:</strong> ${escapeHtml(result.language)}</div>
-            <div class="meta-item"><strong>Summary:</strong> <span lang="${narrativeLanguage}">${escapeHtml(result.summary)}</span></div>
-          </div>
-          
-          <h2>Detailed Issues</h2>
-    `
-    
-    result.issues.forEach((issue, index) => {
-      const sevClass = `severity-${issue.severity}`
-      const sevLabel = issue.severity === "danger" ? "Bug/Security" : issue.severity === "warning" ? "Warning" : issue.severity === "info" ? "Suggestion" : "Good"
-      
-      html += `
-        <div class="issue-card">
-          <div class="issue-header">
-            <span class="severity-badge ${escapeHtml(sevClass)}">${sevLabel}</span>
-            <span class="issue-title" lang="${narrativeLanguage}">${index + 1}. ${escapeHtml(issue.title)}</span>
-          </div>
-          <div class="issue-line">Line ${escapeHtml(String(issue.line))}${issue.endLine && issue.endLine !== issue.line ? `-${escapeHtml(String(issue.endLine))}` : ""}</div>
-          <div class="issue-explanation" lang="${narrativeLanguage}">${escapeHtml(issue.explanation)}</div>
-      `
-      
-      if (issue.fix) {
-        html += `
-          <div style="margin-top: 10px;">
-            <div style="font-size: 11px; font-weight: bold; color: #6b7280; text-transform: uppercase; margin-bottom: 4px;">Recommended Fix:</div>
-            <pre>${escapeHtml(issue.fix)}</pre>
-          </div>
-        `
-      }
-      
-      html += `</div>`
-    })
-    
-    html += `
-        </body>
-      </html>
-    `
-    
-    printWindow.document.write(html)
-    printWindow.document.close()
-    
-    printWindow.onload = () => {
-      printWindow.print()
+  async function exportToPDF() {
+    if (isExporting) return
+    setIsExporting(true)
+    setExportError(false)
+    try {
+      const { createReviewPdf } = await import("./ReviewReportPdf")
+      downloadReport(await createReviewPdf(result, narrativeLanguage), reportName + ".pdf")
+    } catch {
+      setExportError(true)
+    } finally {
+      setIsExporting(false)
     }
-    setTimeout(() => {
-      try {
-        printWindow.print()
-      } catch (e) {}
-    }, 500)
-  }
-
-  const escapeHtml = (text: string) => {
-    return text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;")
   }
 
   return (
@@ -223,21 +59,26 @@ export function ReviewPanel({ result, narrativeLanguage }: ReviewPanelProps) {
                 size="xs"
                 onClick={exportToMarkdown}
                 className="review-export"
-                aria-label="Export Markdown"
+                aria-label="Download Markdown"
               >
-                MD
+                Markdown
               </Button>
               <Button
                 variant="ghost"
                 size="xs"
                 onClick={exportToPDF}
                 className="review-export"
-                aria-label="Print or save PDF"
+                disabled={isExporting}
               >
-                PDF
+                {isExporting ? (
+                  <><LoaderCircle className="loading-icon" aria-hidden="true" /> Preparing PDF…</>
+                ) : (
+                  <><Download aria-hidden="true" /> Download PDF</>
+                )}
               </Button>
             </div>
           </div>
+          {exportError && <p className="review-export-error" role="alert">The PDF couldn’t be prepared. Try again or download Markdown.</p>}
           <p className="review-summary" lang={narrativeLanguage}>
             {result.summary}
           </p>

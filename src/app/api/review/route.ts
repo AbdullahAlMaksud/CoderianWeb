@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server"
 import { GoogleGenerativeAIFetchError } from "@google/generative-ai"
+import { CODING_EXERCISES } from "@/lib/exercises"
 import { reviewCode } from "@/lib/gemini"
 import type { Language } from "@/types/review"
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    const { code, language, feedbackLanguage } = body as {
+    const { code, language, feedbackLanguage, exerciseId } = body as {
       code: string
       language: Language
       feedbackLanguage?: "en" | "bn"
+      exerciseId?: string
     }
 
     if (!code || typeof code !== "string") {
@@ -33,7 +35,8 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const result = await reviewCode(code, language ?? "auto", feedbackLanguage ?? "en")
+    const exercise = CODING_EXERCISES.find(({ id }) => id === exerciseId)
+    const result = await reviewCode(code, language ?? "auto", feedbackLanguage ?? "en", exercise)
     return NextResponse.json(result)
   } catch (err) {
     if (err instanceof GoogleGenerativeAIFetchError) {

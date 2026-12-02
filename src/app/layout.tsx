@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: siteTitle,
     description: siteDescription,
-    images: [{ url: "/opengraph-image.png", alt: "Coderian AI code review" }],
+    images: [{ url: "/opengraph-image.png", alt: "Coderian coding exercises and AI feedback" }],
   },
   robots: { index: true, follow: true },
 }

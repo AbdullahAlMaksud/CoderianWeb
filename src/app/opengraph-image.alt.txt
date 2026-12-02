@@ -1,1 +1,1 @@
-Coderian. A second pair of eyes. AI code review in English or Bengali.
+Coderian. Get better at writing code. Coding practice and AI feedback in English or Bengali.

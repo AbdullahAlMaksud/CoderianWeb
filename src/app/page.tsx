@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
-import { Check, ChevronDown, Code2, CornerDownRight, GitPullRequest, LoaderCircle, MessageSquare, Moon, Send, Sun } from "lucide-react"
+import { ChevronDown, Code2, CornerDownRight, GitPullRequest, LoaderCircle, MessageSquare, Moon, Send, Sun } from "lucide-react"
 import { AnimatedLogo } from "@/components/AnimatedLogo"
+import { ExerciseBrief, PracticeExercises } from "@/components/PracticeExercises"
 import { ReviewPanel } from "@/components/ReviewPanel"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import type { CodingExercise } from "@/lib/exercises"
 import { SAMPLE_SNIPPETS } from "@/lib/samples"
 import type { Language, ReviewResult } from "@/types/review"
 
@@ -44,7 +46,14 @@ const EDITOR_THEMES = {
 type EditorTheme = keyof typeof EDITOR_THEMES
 type FeedbackLanguage = "en" | "bn"
 type ReviewReply = { status: "loading" } | { status: "success"; result: ReviewResult } | { status: "error"; error: string }
-type ReviewTurn = { id: number; code: string; language: Language; feedbackLanguage: FeedbackLanguage; reply: ReviewReply }
+type ReviewTurn = {
+  id: number
+  code: string
+  language: Language
+  feedbackLanguage: FeedbackLanguage
+  exerciseTitle?: string
+  reply: ReviewReply
+}
 
 const EDITOR_THEME_NAMES = Object.keys(EDITOR_THEMES) as EditorTheme[]
 const LANGUAGE_OPTIONS = Object.entries(LANGUAGES).map(([value, label]) => ({ value, label }))
@@ -89,6 +98,7 @@ export default function Home() {
   const [code, setCode] = useState("")
   const [language, setLanguage] = useState<Language>("auto")
   const [sample, setSample] = useState("")
+  const [activeExercise, setActiveExercise] = useState<CodingExercise | null>(null)
   const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>("en")
   const [editorTheme, setEditorTheme] = useState<EditorTheme | null>(null)
   const [appearance, setAppearance] = useState<"light" | "dark">("light")
@@ -145,6 +155,7 @@ export default function Home() {
   }, [turns])
 
   function loadExample() {
+    setActiveExercise(null)
     setSample("average.js")
     setCode(EXAMPLE_CODE)
     setLanguage("javascript")
@@ -157,9 +168,21 @@ export default function Home() {
     }
     const snippet = SAMPLE_SNIPPETS[name]
     if (!snippet) return
+    setActiveExercise(null)
     setSample(name)
     setCode(snippet.code)
     setLanguage(snippet.language as Language)
+  }
+
+  function loadExerciseStarter(exercise: CodingExercise) {
+    setCode(exercise.starter)
+    setLanguage("javascript")
+  }
+
+  function openExercise(exercise: CodingExercise) {
+    if (!code.trim() || code === activeExercise?.starter) loadExerciseStarter(exercise)
+    setActiveExercise(exercise)
+    setSample("")
   }
 
   async function handleReview() {
@@ -167,7 +190,9 @@ export default function Home() {
     pending.current = true
     const id = ++requestId.current
     setReviewing(true)
-    setTurns((history) => [...history, { id, code, language, feedbackLanguage, reply: { status: "loading" } }])
+    setTurns((history) => [...history, {
+      id, code, language, feedbackLanguage, exerciseTitle: activeExercise?.title, reply: { status: "loading" },
+    }])
 
     if (window.matchMedia("(max-width: 780px)").matches) {
       threadPanel.current?.focus({ preventScroll: true })
@@ -179,7 +204,7 @@ export default function Home() {
       const response = await fetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language, feedbackLanguage }),
+        body: JSON.stringify({ code, language, feedbackLanguage, exerciseId: activeExercise?.id }),
       })
       if (!response.ok) {
         const problem = await response.json().catch(() => null)
@@ -205,6 +230,7 @@ export default function Home() {
             Coderian
           </a>
           <nav className="site-nav" aria-label="Main navigation">
+            <a className="nav-exercises" href="#practice">Exercises</a>
             <a href="#workspace">Workspace</a>
             <a href={SOURCE_URL} target="_blank" rel="noreferrer">GitHub</a>
             <button type="button" className="appearance-button" onClick={toggleAppearance}
@@ -219,16 +245,18 @@ export default function Home() {
       <main>
         <section className="site-width introduction" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <p className="eyebrow"><span aria-hidden="true" /> AI code review</p>
-            <h1 id="hero-title">A second pair<br />of eyes<span className="hero-period">.</span></h1>
-            <p className="hero-description">Paste a snippet and get a line-by-line review for bugs, security issues, and ways to improve your code.</p>
+            <p className="eyebrow"><span aria-hidden="true" /> Code practice with AI feedback</p>
+            <h1 id="hero-title">Get better at<br />writing code<span className="hero-period">.</span></h1>
+            <p className="hero-description">Pick a small problem and write your own solution. Walk through a few inputs, then ask Gemini where to look if you get stuck.</p>
             <div className="hero-actions">
-              <a className="primary-action" href="#workspace"><Code2 size={17} aria-hidden="true" /> Start a review</a>
-              <a className="text-action" href="#workspace" onClick={loadExample}>Try an example</a>
+              <a className="primary-action" href="#practice"><Code2 size={17} aria-hidden="true" /> Choose an exercise</a>
+              <a className="text-action" href="#workspace" onClick={() => setActiveExercise(null)}>Review your own code</a>
             </div>
           </div>
-          <ExampleReview />
+          <ExampleReview onTryExample={loadExample} />
         </section>
+
+        <PracticeExercises selectedId={activeExercise?.id} onSelect={openExercise} />
 
         <section className="workspace-shell" id="workspace" aria-labelledby="workspace-title" tabIndex={-1}>
           <div className="workspace-heading">
@@ -237,6 +265,13 @@ export default function Home() {
               <span className="workspace-engine"><span aria-hidden="true" /> Powered by Gemini</span>
             </div>
           </div>
+
+          {activeExercise && (
+            <ExerciseBrief exercise={activeExercise}
+              showStarterAction={code !== activeExercise.starter}
+              onLoadStarter={() => loadExerciseStarter(activeExercise)}
+              onLeave={() => setActiveExercise(null)} />
+          )}
 
           <div className="site-width workspace">
             <section className="workspace-panel source-panel" aria-labelledby="source-title">
@@ -262,7 +297,7 @@ export default function Home() {
                   beforeMount={defineEditorThemes}
                   options={{
                     ariaLabel: "Code to review",
-                    placeholder: "Paste or type your code here…",
+                    placeholder: "Write your solution or paste code for review…",
                     fontSize: 14,
                     lineHeight: 23,
                     fontFamily: "Consolas, 'SFMono-Regular', monospace",
@@ -289,7 +324,7 @@ export default function Home() {
                 </fieldset>
                 <button type="button" className="primary-action" disabled={!canReview} onClick={handleReview}>
                   {reviewing ? <LoaderCircle className="loading-icon" size={16} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
-                  {reviewing ? "Reviewing…" : "Review code"}
+                  {reviewing ? "Reviewing…" : activeExercise ? "Ask for feedback" : "Review code"}
                 </button>
               </div>
               <p className="editor-note" data-invalid={invalidLength} aria-live="polite">
@@ -308,13 +343,13 @@ export default function Home() {
                 {turns.length === 0 ? (
                   <div className="thread-empty">
                     <div className="empty-mark" aria-hidden="true"><GitPullRequest size={24} strokeWidth={1.4} /></div>
-                    <h4>Ready when you are.</h4>
-                    <p>Submit some code to see findings, suggested fixes, and a review score here.</p>
+                    <h4>{activeExercise ? "What have you tried so far?" : "Ready to review your code"}</h4>
+                    <p>{activeExercise ? "Share your attempt to get a hint and a case worth checking." : "Submit a snippet to see what’s working, what could break, and what you can change."}</p>
                   </div>
-                ) : turns.map(({ id, code: submittedCode, language: submittedLanguage, feedbackLanguage: responseLanguage, reply }) => (
+                ) : turns.map(({ id, code: submittedCode, language: submittedLanguage, feedbackLanguage: responseLanguage, exerciseTitle, reply }) => (
                   <article key={id} className="review-turn" aria-label={"Review " + id}>
                     <details className="submitted-code">
-                      <summary><Code2 size={15} aria-hidden="true" /><span>{LANGUAGES[submittedLanguage]} snippet</span><ChevronDown size={14} aria-hidden="true" /></summary>
+                      <summary><Code2 size={15} aria-hidden="true" /><span>{exerciseTitle ?? LANGUAGES[submittedLanguage] + " snippet"}</span><ChevronDown size={14} aria-hidden="true" /></summary>
                       <pre data-lenis-prevent><code>{submittedCode}</code></pre>
                     </details>
                     <div className="review-reply">
@@ -367,7 +402,7 @@ function EditorSelect({ id, label, value, items, onChange, placeholder, title }:
   )
 }
 
-function ExampleReview() {
+function ExampleReview({ onTryExample }: { onTryExample: () => void }) {
   return (
     <figure className="example-review">
       <figcaption><span><GitPullRequest size={15} aria-hidden="true" /> Example review</span><span>JavaScript</span></figcaption>
@@ -384,11 +419,11 @@ function ExampleReview() {
         <span className="example-marker" aria-hidden="true"><CornerDownRight size={19} strokeWidth={1.45} /></span>
         <div>
           <p className="example-meta">Line 3 <span aria-hidden="true">·</span> Warning</p>
-          <p className="example-title">Handle the empty array.</p>
-          <p className="example-detail">An empty array produces NaN. Return null before dividing when there are no values.</p>
+          <p className="example-title">What if the array is empty?</p>
+          <p className="example-detail">With no values, this line divides 0 by 0. Decide what the function should return when there’s nothing to average.</p>
         </div>
       </div>
-      <div className="example-bottom"><Check size={14} aria-hidden="true" /> Includes a line reference and a suggested fix</div>
+      <div className="example-bottom"><a className="text-action" href="#workspace" onClick={onTryExample}>Try this example in the editor</a></div>
     </figure>
   )
 }

@@ -1,3 +1,3 @@
 export const siteUrl = new URL("https://" + (process.env.VERCEL_PROJECT_PRODUCTION_URL || "coderian-review.vercel.app"))
-export const siteTitle = "Coderian — AI Code Review in English and Bengali"
-export const siteDescription = "Review code with Gemini in English or Bengali. Get line-by-line findings for bugs and security issues, suggested fixes, and downloadable PDF or Markdown reports."
+export const siteTitle = "Coderian — Coding Practice and AI Code Review"
+export const siteDescription = "Write your own solutions to small coding exercises. Get hints and feedback from Gemini in English or Bengali, refine your logic, and review your own code."

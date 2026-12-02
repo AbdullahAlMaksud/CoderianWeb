@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button"
 
 interface ReviewPanelProps {
   result: ReviewResult
+  narrativeLanguage: "en" | "bn"
 }
 
-export function ReviewPanel({ result }: ReviewPanelProps) {
+export function ReviewPanel({ result, narrativeLanguage }: ReviewPanelProps) {
   const counts = {
     danger: result.issues.filter((i) => i.severity === "danger").length,
     warning: result.issues.filter((i) => i.severity === "warning").length,
@@ -44,6 +45,7 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const exportToPDF = () => {
@@ -51,10 +53,12 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
     
     const printWindow = window.open("", "_blank")
     if (!printWindow) return
+    printWindow.opener = null
     
     let html = `
-      <html>
+      <html lang="en">
         <head>
+          <meta charset="utf-8" />
           <title>Code Review Findings</title>
           <style>
             body {
@@ -144,9 +148,9 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
         <body>
           <h1>Code Review Findings Report</h1>
           <div class="meta">
-            <div class="meta-item"><strong>Score:</strong> <span class="score">${result.score}</span>/100</div>
-            <div class="meta-item"><strong>Language:</strong> ${result.language}</div>
-            <div class="meta-item"><strong>Summary:</strong> ${result.summary}</div>
+            <div class="meta-item"><strong>Score:</strong> <span class="score">${escapeHtml(String(result.score))}</span>/100</div>
+            <div class="meta-item"><strong>Language:</strong> ${escapeHtml(result.language)}</div>
+            <div class="meta-item"><strong>Summary:</strong> <span lang="${narrativeLanguage}">${escapeHtml(result.summary)}</span></div>
           </div>
           
           <h2>Detailed Issues</h2>
@@ -159,11 +163,11 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
       html += `
         <div class="issue-card">
           <div class="issue-header">
-            <span class="severity-badge ${sevClass}">${sevLabel}</span>
-            <span class="issue-title">${index + 1}. ${issue.title}</span>
+            <span class="severity-badge ${escapeHtml(sevClass)}">${sevLabel}</span>
+            <span class="issue-title" lang="${narrativeLanguage}">${index + 1}. ${escapeHtml(issue.title)}</span>
           </div>
-          <div class="issue-line">Line ${issue.line}${issue.endLine && issue.endLine !== issue.line ? `-${issue.endLine}` : ""}</div>
-          <div class="issue-explanation">${issue.explanation}</div>
+          <div class="issue-line">Line ${escapeHtml(String(issue.line))}${issue.endLine && issue.endLine !== issue.line ? `-${escapeHtml(String(issue.endLine))}` : ""}</div>
+          <div class="issue-explanation" lang="${narrativeLanguage}">${escapeHtml(issue.explanation)}</div>
       `
       
       if (issue.fix) {
@@ -206,18 +210,20 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
   }
 
   return (
-    <div className="flex flex-col gap-0">
-      <div className="p-5 pb-4 border-b border-[var(--border)] flex gap-5 items-start">
-        <ScoreRing score={result.score} size={80} />
+    <div className="flex flex-col">
+      <span className="sr-only" role="status">Review complete</span>
+      <div className="px-3 py-4 sm:px-4 border-b border-[var(--border)] flex gap-3 items-start">
+        <ScoreRing score={result.score} size={60} />
         <div className="flex-1 min-w-0">
-          <div className="text-[11px] text-[var(--text-dim)] uppercase tracking-wider font-semibold mb-1 flex items-center justify-between">
+          <div className="review-summary-heading">
             <span>{result.language}</span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-1">
               <Button
                 variant="ghost"
                 size="xs"
                 onClick={exportToMarkdown}
-                className="h-6 text-[10px] text-muted-foreground hover:text-foreground font-semibold px-2 border border-[var(--border)] bg-muted/20"
+                className="review-export"
+                aria-label="Export Markdown"
               >
                 MD
               </Button>
@@ -225,13 +231,14 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
                 variant="ghost"
                 size="xs"
                 onClick={exportToPDF}
-                className="h-6 text-[10px] text-muted-foreground hover:text-foreground font-semibold px-2 border border-[var(--border)] bg-muted/20"
+                className="review-export"
+                aria-label="Print or save PDF"
               >
                 PDF
               </Button>
             </div>
           </div>
-          <p className="text-xs text-[var(--text-muted)] leading-relaxed mb-3.5">
+          <p className="review-summary" lang={narrativeLanguage}>
             {result.summary}
           </p>
           <div className="flex gap-2 flex-wrap">
@@ -259,15 +266,12 @@ export function ReviewPanel({ result }: ReviewPanelProps) {
         </div>
       </div>
 
-      <div className="p-4 px-5 flex flex-col gap-2">
+      <div className="p-3 sm:p-4 flex flex-col gap-2">
         {result.issues.length === 0 ? (
-          <div className="text-center py-10 text-[var(--text-dim)]">
-            <div className="text-3xl mb-2">✓</div>
-            <div className="text-xs font-semibold">No issues found</div>
-          </div>
+          <p className="text-center py-5 text-sm text-[var(--text-muted)]">No issues found</p>
         ) : (
           result.issues.map((issue, i) => (
-            <IssueCard key={i} issue={issue} index={i} />
+            <IssueCard key={i} issue={issue} index={i} narrativeLanguage={narrativeLanguage} />
           ))
         )}
       </div>
@@ -288,7 +292,7 @@ function Chip({
 }) {
   return (
     <span
-      className="text-[10px] px-2.5 py-0.5 rounded-full border font-semibold"
+      className="review-chip"
       style={{
         background: bg,
         color,

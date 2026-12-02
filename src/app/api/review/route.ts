@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { GoogleGenerativeAIFetchError } from "@google/generative-ai"
 import { reviewCode } from "@/lib/gemini"
 import type { Language } from "@/types/review"
 
@@ -35,6 +36,16 @@ export async function POST(req: NextRequest) {
     const result = await reviewCode(code, language ?? "auto", feedbackLanguage ?? "en")
     return NextResponse.json(result)
   } catch (err) {
+    if (err instanceof GoogleGenerativeAIFetchError) {
+      if (err.status === 429) {
+        return NextResponse.json({ error: "Gemini's request limit has been reached. Try again in a moment." }, { status: 429 })
+      }
+      return NextResponse.json(
+        { error: err.status === 503 ? "Gemini is busy right now. Try your review again in a moment." : "Gemini could not complete this review. Try again." },
+        { status: err.status === 503 ? 503 : 502 }
+      )
+    }
+
     const message =
       err instanceof Error ? err.message : "Unknown error occurred"
 
@@ -52,6 +63,6 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: "Could not complete the review. Try again." }, { status: 500 })
   }
 }

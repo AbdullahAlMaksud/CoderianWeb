@@ -1,537 +1,372 @@
 "use client"
 
-import { useState, useCallback, useEffect } from "react"
+import { useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
-import type { ReviewResult, Language } from "@/types/review"
-import { ReviewPanel } from "@/components/ReviewPanel"
+import { Check, ChevronDown, Code2, CornerDownRight, GitPullRequest, LoaderCircle, MessageSquare, Moon, Send, Sun } from "lucide-react"
 import { AnimatedLogo } from "@/components/AnimatedLogo"
+import { ReviewPanel } from "@/components/ReviewPanel"
 import { SAMPLE_SNIPPETS } from "@/lib/samples"
-import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarFooter,
-  SidebarProvider,
-} from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
-import { Sparkles, Languages, PanelRight, X, Code, LayoutTemplate, Palette, Globe } from "lucide-react"
+import type { Language, ReviewResult } from "@/types/review"
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
-  loading: () => (
-    <div
-      style={{
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        color: "var(--text-dim)",
-        fontSize: 13,
-        fontFamily: "monospace",
-      }}
-    >
-      Loading editor…
-    </div>
-  ),
+  loading: () => <div className="editor-loading" role="status">Loading editor…</div>,
 })
 
-const LANGUAGES: { value: Language; label: string }[] = [
-  { value: "auto", label: "Auto detect" },
-  { value: "javascript", label: "JavaScript" },
-  { value: "typescript", label: "TypeScript" },
-  { value: "python", label: "Python" },
-  { value: "go", label: "Go" },
-  { value: "rust", label: "Rust" },
-  { value: "java", label: "Java" },
-]
+const EXAMPLE_CODE = [
+  "const average = (values) => {",
+  "  const total = values.reduce((sum, n) => sum + n, 0);",
+  "  return total / values.length;",
+  "};",
+].join("\n")
 
-const THEMES = [
-  { value: "vs-dark", label: "VS Code Dark", editorTheme: "vs-dark", isDark: true },
-  { value: "one-dark", label: "One Dark Pro", editorTheme: "vs-dark", isDark: true },
-  { value: "dracula", label: "Dracula", editorTheme: "vs-dark", isDark: true },
-  { value: "monokai", label: "Monokai", editorTheme: "vs-dark", isDark: true },
-  { value: "light", label: "GitHub Light", editorTheme: "vs", isDark: false },
-]
+const LANGUAGES: Record<Language, string> = {
+  auto: "Auto detect",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  python: "Python",
+  go: "Go",
+  rust: "Rust",
+  java: "Java",
+  cpp: "C++",
+}
+
+const EDITOR_THEMES = {
+  paper: "Paper",
+  "vs-dark": "VS Code Dark",
+  "one-dark": "One Dark Pro",
+  dracula: "Dracula",
+  monokai: "Monokai",
+  light: "GitHub Light",
+}
+
+type EditorTheme = keyof typeof EDITOR_THEMES
+type FeedbackLanguage = "en" | "bn"
+type ReviewReply = { status: "loading" } | { status: "success"; result: ReviewResult } | { status: "error"; error: string }
+type ReviewTurn = { id: number; code: string; language: Language; feedbackLanguage: FeedbackLanguage; reply: ReviewReply }
+
+const EDITOR_THEME_NAMES = Object.keys(EDITOR_THEMES) as EditorTheme[]
+const MAX_CODE_LENGTH = 20_000
+const SOURCE_URL = "https://github.com/AbdullahAlMaksud/coderian-web"
+
+function defineEditorThemes(monaco: typeof import("monaco-editor")) {
+  const palettes = {
+    paper: { base: "vs", background: "#fcfcfa", gutter: "#898782", foreground: "191917", keyword: "3c448d", string: "446625", number: "88531e", comment: "66655f" },
+    light: { base: "vs", background: "#ffffff", gutter: "#787d82", foreground: "24292f", keyword: "cf222e", string: "0a3069", number: "0550ae", comment: "6e7781" },
+    "one-dark": { base: "vs-dark", background: "#282c34", gutter: "#8891a0", foreground: "abb2bf", keyword: "c678dd", string: "98c379", number: "d19a66", comment: "8993a4" },
+    dracula: { base: "vs-dark", background: "#282a36", gutter: "#8b97bb", foreground: "f8f8f2", keyword: "ff79c6", string: "f1fa8c", number: "bd93f9", comment: "96a1c2" },
+    monokai: { base: "vs-dark", background: "#272822", gutter: "#a29e8b", foreground: "f8f8f2", keyword: "f92672", string: "e6db74", number: "ae81ff", comment: "a29e8b" },
+  } as const
+
+  for (const [name, palette] of Object.entries(palettes)) {
+    monaco.editor.defineTheme(name, {
+      base: palette.base,
+      inherit: true,
+      rules: [
+        { token: "", foreground: palette.foreground },
+        { token: "keyword", foreground: palette.keyword },
+        { token: "string", foreground: palette.string },
+        { token: "number", foreground: palette.number },
+        { token: "comment", foreground: palette.comment, fontStyle: "italic" },
+      ],
+      colors: {
+        "editor.background": palette.background,
+        "editorGutter.background": palette.background,
+        "editorLineNumber.foreground": palette.gutter,
+      },
+    })
+  }
+}
 
 export default function Home() {
-  const [code, setCode] = useState(SAMPLE_SNIPPETS["SQL Injection"].code)
-  const [language, setLanguage] = useState<Language>("javascript")
-  const [result, setResult] = useState<ReviewResult | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [charCount, setCharCount] = useState(SAMPLE_SNIPPETS["SQL Injection"].code.length)
-  const [feedbackLang, setFeedbackLang] = useState<"en" | "bn">("en")
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [theme, setTheme] = useState("vs-dark")
+  const [code, setCode] = useState("")
+  const [language, setLanguage] = useState<Language>("auto")
+  const [sample, setSample] = useState("")
+  const [feedbackLanguage, setFeedbackLanguage] = useState<FeedbackLanguage>("en")
+  const [editorTheme, setEditorTheme] = useState<EditorTheme | null>(null)
+  const [appearance, setAppearance] = useState<"light" | "dark">("light")
+  const [turns, setTurns] = useState<ReviewTurn[]>([])
+  const [reviewing, setReviewing] = useState(false)
+  const requestId = useRef(0)
+  const pending = useRef(false)
+  const thread = useRef<HTMLDivElement>(null)
+  const threadPanel = useRef<HTMLElement>(null)
 
-  const cycleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const idx = THEMES.findIndex((t) => t.value === prev)
-      const nextIdx = (idx + 1) % THEMES.length
-      return THEMES[nextIdx].value
-    })
-  }, [])
+  const activeEditorTheme = editorTheme ?? (appearance === "dark" ? "vs-dark" : "paper")
+  const invalidLength = code.length > MAX_CODE_LENGTH
+  const canReview = !reviewing && code.trim().length >= 5 && !invalidLength
 
-  // Sync theme with localStorage & document attributes
   useEffect(() => {
-    const saved = localStorage.getItem("code-review-theme")
-    if (saved && THEMES.some(t => t.value === saved)) {
-      setTheme(saved)
+    if (localStorage.getItem("coderian-appearance") === "dark") {
+      setAppearance("dark")
+      document.documentElement.dataset.appearance = "dark"
+    }
+    const savedTheme = localStorage.getItem("code-review-theme")
+    if (savedTheme && EDITOR_THEME_NAMES.includes(savedTheme as EditorTheme)) {
+      setEditorTheme(savedTheme as EditorTheme)
     }
   }, [])
 
-  useEffect(() => {
-    const selectedThemeObj = THEMES.find(t => t.value === theme) || THEMES[0]
-    document.documentElement.setAttribute("data-theme", theme)
-    if (selectedThemeObj.isDark) {
-      document.documentElement.classList.add("dark")
-    } else {
-      document.documentElement.classList.remove("dark")
-    }
+  function changeEditorTheme(theme: EditorTheme) {
+    setEditorTheme(theme)
     localStorage.setItem("code-review-theme", theme)
-  }, [theme])
+  }
 
-  // Listen for 'd' / 'D' / 'ড' / 'ঢ' key to cycle theme
+  function toggleAppearance() {
+    const nextAppearance = appearance === "light" ? "dark" : "light"
+    setAppearance(nextAppearance)
+    document.documentElement.dataset.appearance = nextAppearance
+    localStorage.setItem("coderian-appearance", nextAppearance)
+  }
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase()
-      if (key === "d" || key === "ড" || key === "ঢ" || e.code === "KeyD") {
-        const active = document.activeElement
-        if (active) {
-          const tagName = active.tagName.toLowerCase()
-          if (
-            tagName === "input" ||
-            tagName === "textarea" ||
-            active.hasAttribute("contenteditable") ||
-            active.closest(".monaco-editor")
-          ) {
-            return
-          }
-        }
-        cycleTheme()
-      }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing || event.defaultPrevented) return
+      if (!["d", "ড", "ঢ"].includes(event.key.toLowerCase()) && event.code !== "KeyD") return
+      const target = event.target
+      if (target instanceof Element && target.closest("input, textarea, select, [contenteditable], .monaco-editor")) return
+      const nextIndex = (EDITOR_THEME_NAMES.indexOf(activeEditorTheme) + 1) % EDITOR_THEME_NAMES.length
+      changeEditorTheme(EDITOR_THEME_NAMES[nextIndex])
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [cycleTheme])
+  }, [activeEditorTheme])
 
-  const handleReview = useCallback(async () => {
-    if (!code.trim() || loading) return
-    setLoading(true)
-    setError(null)
-    setSidebarOpen(true) // Automatically open the sidebar to show reviews
+  useEffect(() => {
+    const newest = thread.current?.lastElementChild
+    if (newest instanceof HTMLElement && thread.current) thread.current.scrollTop = newest.offsetTop - 22
+  }, [turns])
 
+  function loadExample() {
+    setSample("average.js")
+    setCode(EXAMPLE_CODE)
+    setLanguage("javascript")
+  }
+
+  function loadSample(name: string) {
+    if (name === "average.js") {
+      loadExample()
+      return
+    }
+    const snippet = SAMPLE_SNIPPETS[name]
+    if (!snippet) return
+    setSample(name)
+    setCode(snippet.code)
+    setLanguage(snippet.language as Language)
+  }
+
+  async function handleReview() {
+    if (!canReview || pending.current) return
+    pending.current = true
+    const id = ++requestId.current
+    setReviewing(true)
+    setTurns((history) => [...history, { id, code, language, feedbackLanguage, reply: { status: "loading" } }])
+
+    if (window.matchMedia("(max-width: 780px)").matches) {
+      threadPanel.current?.focus({ preventScroll: true })
+      threadPanel.current?.scrollIntoView({ block: "start" })
+    }
+
+    let reply: ReviewReply
     try {
-      const res = await fetch("/api/review", {
+      const response = await fetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language, feedbackLanguage: feedbackLang }),
+        body: JSON.stringify({ code, language, feedbackLanguage }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Review failed")
-      setResult(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong")
-    } finally {
-      setLoading(false)
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null)
+        throw new Error(problem?.error || "Review failed. Try again.")
+      }
+      const data: ReviewResult = await response.json()
+      reply = { status: "success", result: data }
+    } catch (error) {
+      reply = { status: "error", error: error instanceof Error ? error.message : "Review failed. Try again." }
     }
-  }, [code, language, feedbackLang, loading])
 
-  const handleCodeChange = (value: string | undefined) => {
-    const v = value ?? ""
-    setCode(v)
-    setCharCount(v.length)
+    setTurns((history) => history.map((turn) => turn.id === id ? { ...turn, reply } : turn))
+    pending.current = false
+    setReviewing(false)
   }
-
-  const handleSample = (name: string) => {
-    const s = SAMPLE_SNIPPETS[name]
-    setCode(s.code)
-    setLanguage(s.language as Language)
-    setCharCount(s.code.length)
-    setResult(null)
-    setError(null)
-  }
-
-  const monacoLang =
-    language === "auto"
-      ? "javascript"
-      : language === "cpp"
-        ? "cpp"
-        : language
 
   return (
-    <SidebarProvider
-      open={sidebarOpen}
-      onOpenChange={setSidebarOpen}
-      style={{ "--sidebar-width": "520px" } as React.CSSProperties}
-    >
-      <div style={{ height: "100vh", display: "flex", width: "100vw", overflow: "hidden", flexDirection: "column" }}>
+    <>
+      <header className="site-header" id="top">
+        <div className="site-width masthead">
+          <a className="wordmark" href="#top" aria-label="Coderian home">
+            <span className="brand-mark" aria-hidden="true"><AnimatedLogo size={24} /></span>
+            Coderian
+          </a>
+          <nav className="site-nav" aria-label="Main navigation">
+            <a href="#workspace">Workspace</a>
+            <a href={SOURCE_URL} target="_blank" rel="noreferrer">GitHub</a>
+            <button type="button" className="appearance-button" onClick={toggleAppearance}
+              aria-label={appearance === "light" ? "Switch to dark appearance" : "Switch to light appearance"}
+              title={appearance === "light" ? "Dark appearance" : "Light appearance"}>
+              {appearance === "light" ? <Moon size={17} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
+            </button>
+          </nav>
+        </div>
+      </header>
 
-        {/* Top Header - Configuration Controls */}
-        <header
-          style={{
-            height: 64,
-            borderBottom: "0px solid var(--border)",
-            display: "flex",
-            alignItems: "center",
-            padding: "0 1px",
-            gap: 16,
-            flexShrink: 0,
-          }}
-          className="bg-[var(--surface)]"
-        >
-          {/* Logo */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <AnimatedLogo size={22} />
-            <span style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }} className="hidden sm:inline">
-              Coderian
-            </span>
+      <main>
+        <section className="site-width introduction" aria-labelledby="hero-title">
+          <div className="hero-copy">
+            <p className="eyebrow"><span aria-hidden="true" /> AI code review</p>
+            <h1 id="hero-title">A second pair<br />of eyes<span className="hero-period">.</span></h1>
+            <p className="hero-description">Paste a snippet and get a line-by-line review for bugs, security issues, and ways to improve your code.</p>
+            <div className="hero-actions">
+              <a className="primary-action" href="#workspace"><Code2 size={17} aria-hidden="true" /> Start a review</a>
+              <a className="text-action" href="#workspace" onClick={loadExample}>Try an example</a>
+            </div>
+          </div>
+          <ExampleReview />
+        </section>
+
+        <section className="workspace-shell" id="workspace" aria-labelledby="workspace-title" tabIndex={-1}>
+          <div className="workspace-heading">
+            <div className="site-width workspace-heading-inner">
+              <h2 id="workspace-title">Review workspace</h2>
+              <span className="workspace-engine"><span aria-hidden="true" /> Powered by Gemini</span>
+            </div>
           </div>
 
-          <Separator orientation="vertical" className="h-4 bg-[var(--border)] hidden sm:block" />
-
-          {/* Config Controls */}
-          <div className="flex items-center gap-4 flex-1">
-            {/* Code Language Dropdown */}
-            <div className="flex items-center gap-1.5">
-              <Select value={language} onValueChange={(val) => setLanguage(val as Language)}>
-                <SelectTrigger className="h-8 text-xs rounded-md bg-primary-foreground w-fit flex items-center gap-1.5">
-                  <Code className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  <SelectValue placeholder="Select Language">
-                    {LANGUAGES.find((l) => l.value === language)?.label || "Select Language"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-primary-foreground rounded-md border-0 focus:ring-0 focus:outline-none">
-                  {LANGUAGES.map((l) => (
-                    <SelectItem key={l.value} value={l.value}>
-                      {l.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Feedback Language Selector */}
-            <div className="flex items-center gap-1.5">
-              <Languages className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              <div className="flex bg-[var(--surface2)] p-0.5 rounded-lg border border-[var(--border)] h-8">
-                <button
-                  type="button"
-                  onClick={() => setFeedbackLang("en")}
-                  className={`text-[11px] px-3.5 rounded-md font-medium transition-all ${feedbackLang === "en"
-                    ? "bg-[var(--accent)] text-white shadow-xs"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                    }`}
-                >
-                  English
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFeedbackLang("bn")}
-                  className={`text-[11px] px-3.5 rounded-md font-medium transition-all ${feedbackLang === "bn"
-                    ? "bg-[var(--accent)] text-white shadow-xs"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                    }`}
-                >
-                  বাংলা
+          <div className="site-width workspace">
+            <section className="workspace-panel source-panel" aria-labelledby="source-title">
+              <div className="panel-heading">
+                <h3 id="source-title"><Code2 size={18} aria-hidden="true" /> Source code</h3>
+                <span className="code-count" id="code-count" data-invalid={invalidLength}>{code.length.toLocaleString("en-US")} / 20,000</span>
+              </div>
+              <div className="editor-toolbar">
+                <label className="editor-select">
+                  <span>Language</span>
+                  <select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
+                    {Object.entries(LANGUAGES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </label>
+                <label className="editor-select">
+                  <span>Sample</span>
+                  <select value={sample} onChange={(event) => loadSample(event.target.value)}>
+                    <option value="" disabled>Choose sample</option>
+                    <option value="average.js">Average</option>
+                    {Object.keys(SAMPLE_SNIPPETS).map((name) => <option key={name}>{name}</option>)}
+                  </select>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </label>
+                <label className="editor-select">
+                  <span>Editor theme</span>
+                  <select value={activeEditorTheme} onChange={(event) => changeEditorTheme(event.target.value as EditorTheme)} title="Press D outside the editor to cycle themes">
+                    {EDITOR_THEME_NAMES.map((name) => <option key={name} value={name}>{EDITOR_THEMES[name]}</option>)}
+                  </select>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </label>
+              </div>
+              <div className="editor-container">
+                <MonacoEditor
+                  height="100%"
+                  language={language === "auto" ? "javascript" : language}
+                  value={code}
+                  onChange={(value) => { setCode(value ?? ""); setSample("") }}
+                  theme={activeEditorTheme}
+                  beforeMount={defineEditorThemes}
+                  options={{
+                    ariaLabel: "Code to review",
+                    placeholder: "Paste or type your code here…",
+                    fontSize: 14,
+                    lineHeight: 23,
+                    fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                    renderLineHighlight: "gutter",
+                    overviewRulerLanes: 0,
+                    padding: { top: 18, bottom: 18 },
+                    wordWrap: "on",
+                    tabSize: 2,
+                    automaticLayout: true,
+                  }}
+                />
+              </div>
+              <div className="editor-actions">
+                <fieldset className="feedback-languages">
+                  <legend className="sr-only">Review language</legend>
+                  <button type="button" aria-pressed={feedbackLanguage === "en"} onClick={() => setFeedbackLanguage("en")}>English</button>
+                  <button type="button" lang="bn" aria-pressed={feedbackLanguage === "bn"} onClick={() => setFeedbackLanguage("bn")}>বাংলা</button>
+                </fieldset>
+                <button type="button" className="primary-action" disabled={!canReview} onClick={handleReview}>
+                  {reviewing ? <LoaderCircle className="loading-icon" size={16} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
+                  {reviewing ? "Reviewing…" : "Review code"}
                 </button>
               </div>
-            </div>
+              <p className="editor-note" data-invalid={invalidLength} aria-live="polite">
+                {invalidLength ? "Code exceeds the 20,000-character limit." : code.length > 0 && code.trim().length < 5 ? "Enter at least five characters to start a review." : "Your code is sent to Gemini when you submit."}
+              </p>
+            </section>
 
-            {/* Sample Selector Dropdown */}
-            <div className="hidden md:flex items-center gap-1.5">
-              <LayoutTemplate className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              <Select onValueChange={(val) => handleSample(val as string)}>
-                <SelectTrigger className="h-8 bg-[var(--surface2)] text-xs border border-[var(--border)] w-[170px] text-muted-foreground flex items-center gap-1.5">
-                  <SelectValue placeholder="Select Sample Code" />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.keys(SAMPLE_SNIPPETS).map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Theme Selector Dropdown */}
-            <div className="flex items-center gap-1.5">
-              <Palette className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              <Select value={theme} onValueChange={(val) => val && setTheme(val)}>
-                <SelectTrigger className="h-8 bg-[var(--surface2)] text-xs border border-[var(--border)] w-[140px] text-muted-foreground flex items-center gap-1.5">
-                  <SelectValue placeholder="Select Theme">
-                    {THEMES.find((t) => t.value === theme)?.label || "Select Theme"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {THEMES.map((t) => (
-                    <SelectItem key={t.value} value={t.value}>
-                      {t.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Toggle Sidebar Button */}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-[var(--text-muted)] hover:text-[var(--text)] h-8 w-8 ml-auto"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-          >
-            <PanelRight className="w-4.5 h-4.5" />
-            <span className="sr-only">Toggle Sidebar</span>
-          </Button>
-        </header>
-
-        {/* Workspace Layout Container */}
-        <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }} className="w-full">
-
-          {/* Main Code Editor Panel */}
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-            <div
-              style={{
-                height: 40,
-                borderBottom: "1px solid var(--border)",
-                display: "flex",
-                alignItems: "center",
-                padding: "0 16px",
-                gap: 12,
-                flexShrink: 0,
-              }}
-              className="bg-[var(--bg)]"
-            >
-              <span className="text-[11px] text-[var(--text-dim)] uppercase tracking-wider font-semibold">
-                Source Code Editor
-              </span>
-              <div style={{ flex: 1 }} />
-              <span className="text-[11px] text-[var(--text-dim)]">
-                {charCount.toLocaleString()} characters
-              </span>
-            </div>
-
-            {/* Monaco Container */}
-            <div style={{ flex: 1, overflow: "hidden" }}>
-              <MonacoEditor
-                height="100%"
-                language={monacoLang}
-                value={code}
-                onChange={handleCodeChange}
-                theme={THEMES.find((t) => t.value === theme)?.editorTheme || "vs-dark"}
-                options={{
-                  fontSize: 13,
-                  lineHeight: 22,
-                  fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-                  fontLigatures: true,
-                  minimap: { enabled: false },
-                  scrollBeyondLastLine: false,
-                  renderLineHighlight: "gutter",
-                  overviewRulerLanes: 0,
-                  hideCursorInOverviewRuler: true,
-                  padding: { top: 16, bottom: 16 },
-                  smoothScrolling: true,
-                  cursorBlinking: "smooth",
-                  wordWrap: "on",
-                  tabSize: 2,
-                  automaticLayout: true, // Auto recalculate size on sidebar collapse/expand
-                }}
-              />
-            </div>
-
-            {/* Bottom Actions Trigger */}
-            <div
-              style={{
-                height: 52,
-                borderTop: "1px solid var(--border)",
-                display: "flex",
-                alignItems: "center",
-                padding: "0 16px",
-                gap: 12,
-                flexShrink: 0,
-              }}
-              className="bg-[var(--surface)]"
-            >
-              <Button
-                onClick={handleReview}
-                disabled={loading || !code.trim()}
-                size="lg"
-                className="h-9 bg-[var(--accent)] hover:bg-[var(--accent)]/90 text-white font-semibold flex items-center gap-2"
-              >
-                {loading ? (
-                  <>
-                    <LoadingDots />
-                    Reviewing…
-                  </>
-                ) : (
-                  <>
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                      <path d="M7 1l1.5 4.5H13l-3.75 2.75 1.5 4.5L7 10l-3.75 2.75 1.5-4.5L1 5.5h4.5L7 1z" fill="currentColor" />
-                    </svg>
-                    Review with Gemini
-                  </>
+            <section ref={threadPanel} className="workspace-panel thread-panel" aria-labelledby="thread-title" tabIndex={-1}>
+              <div className="panel-heading">
+                <h3 id="thread-title"><MessageSquare size={17} aria-hidden="true" /> Review thread</h3>
+                {turns.length > 0 && (
+                  <button type="button" className="text-action reset-thread" disabled={reviewing} onClick={() => setTurns([])}>Clear thread</button>
                 )}
-              </Button>
-
-              {result && !loading && (
-                <Button
-                  onClick={() => { setResult(null); setError(null) }}
-                  variant="outline"
-                  size="sm"
-                  className="text-xs text-muted-foreground border-border hover:bg-muted/40"
-                >
-                  Clear
-                </Button>
-              )}
-
-              {error && (
-                <span style={{ fontSize: 12, color: "var(--danger)", flex: 1 }}>
-                  ⚠ {error}
-                </span>
-              )}
-            </div>
+              </div>
+              <div className="thread-feed" ref={thread}>
+                {turns.length === 0 ? (
+                  <div className="thread-empty">
+                    <div className="empty-mark" aria-hidden="true"><GitPullRequest size={24} strokeWidth={1.4} /></div>
+                    <h4>Ready when you are.</h4>
+                    <p>Submit some code to see findings, suggested fixes, and a review score here.</p>
+                  </div>
+                ) : turns.map(({ id, code: submittedCode, language: submittedLanguage, feedbackLanguage: responseLanguage, reply }) => (
+                  <article key={id} className="review-turn" aria-label={"Review " + id}>
+                    <details className="submitted-code">
+                      <summary><Code2 size={15} aria-hidden="true" /><span>{LANGUAGES[submittedLanguage]} snippet</span><ChevronDown size={14} aria-hidden="true" /></summary>
+                      <pre><code>{submittedCode}</code></pre>
+                    </details>
+                    <div className="review-reply">
+                      <p className="reply-label"><span aria-hidden="true"><AnimatedLogo size={17} /></span> Coderian</p>
+                      {reply.status === "loading" && <p className="reply-state" role="status"><LoaderCircle size={16} className="loading-icon" aria-hidden="true" /> Reviewing your code…</p>}
+                      {reply.status === "error" && <p className="reply-state" role="alert">{reply.error}</p>}
+                      {reply.status === "success" && <ReviewPanel result={reply.result} narrativeLanguage={responseLanguage} />}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
           </div>
+        </section>
+      </main>
 
-          <Sidebar side="right" className="border-l border-[var(--border)] bg-[var(--surface)]">
-            <SidebarHeader className="h-[40px] px-4 border-b border-[var(--border)] flex flex-row items-center justify-between">
-              <span className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground">
-                Review Findings
-              </span>
-              <Button
-                variant="ghost"
-                size="xs"
-                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                onClick={() => setSidebarOpen(false)}
-              >
-                <X className="w-4 h-4" />
-                <span className="sr-only">Close Sidebar</span>
-              </Button>
-            </SidebarHeader>
-            <div className="flex-1 overflow-y-auto">
-              {result ? (
-                <ReviewPanel result={result} />
-              ) : (
-                <EmptyState loading={loading} />
-              )}
-            </div>
-            <SidebarFooter className="p-3 border-t border-[var(--border)] text-[10px] text-[var(--text-dim)] text-center">
-              AI Code Reviewer © 2026
-            </SidebarFooter>
-          </Sidebar>
+      <footer className="site-width site-footer">
+        <a className="wordmark footer-wordmark" href="#top">Coderian</a>
+        <a className="text-action" href="https://abdullahalmaksud.com/" target="_blank" rel="noreferrer">By Abdullah Al Maksud</a>
+      </footer>
+    </>
+  )
+}
 
+function ExampleReview() {
+  return (
+    <figure className="example-review">
+      <figcaption><span><GitPullRequest size={15} aria-hidden="true" /> Example review</span><span>JavaScript</span></figcaption>
+      <div className="example-code" aria-label="Example JavaScript">
+        <div className="example-file"><Code2 size={14} aria-hidden="true" /> average.js</div>
+        <ol>
+          <li><code><span>const</span> average = (values) =&gt; {"{"}</code></li>
+          <li><code>  <span>const</span> total = values.reduce((sum, n) =&gt; sum + n, 0);</code></li>
+          <li className="marked-line"><code>  <span>return</span> total / values.length;</code></li>
+          <li><code>{"};"}</code></li>
+        </ol>
+      </div>
+      <div className="example-finding">
+        <span className="example-marker" aria-hidden="true"><CornerDownRight size={19} strokeWidth={1.45} /></span>
+        <div>
+          <p className="example-meta">Line 3 <span aria-hidden="true">·</span> Warning</p>
+          <p className="example-title">Handle the empty array.</p>
+          <p className="example-detail">An empty array produces NaN. Return null before dividing when there are no values.</p>
         </div>
       </div>
-    </SidebarProvider>
-  )
-}
-
-function EmptyState({ loading }: { loading: boolean }) {
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 40,
-        gap: 16,
-        color: "var(--text-dim)",
-      }}
-      className="h-full"
-    >
-      {loading ? (
-        <>
-          <div style={{ fontSize: 32 }}>
-            <PulsingRing />
-          </div>
-          <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-            Gemini is reviewing your code…
-          </div>
-        </>
-      ) : (
-        <>
-          <svg width="44" height="44" viewBox="0 0 44 44" fill="none" opacity={0.4}>
-            <rect x="6" y="10" width="32" height="28" rx="4" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M14 18l-4 4 4 4M30 18l4 4-4 4M24 14l-4 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 14, color: "var(--text-muted)", marginBottom: 6 }}>
-              Paste your code and click Review
-            </div>
-            <div style={{ fontSize: 12 }}>
-              Powered by Gemini 2.5 Flash
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-function LoadingDots() {
-  return (
-    <span style={{ display: "flex", gap: 3, alignItems: "center" }}>
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          style={{
-            width: 4,
-            height: 4,
-            borderRadius: "50%",
-            background: "currentColor",
-            animation: `bounce 1s ease-in-out ${i * 0.15}s infinite`,
-            display: "inline-block",
-          }}
-        />
-      ))}
-      <style>{`
-        @keyframes bounce {
-          0%, 100% { transform: translateY(0); opacity: 0.5; }
-          50% { transform: translateY(-3px); opacity: 1; }
-        }
-      `}</style>
-    </span>
-  )
-}
-
-function PulsingRing() {
-  return (
-    <div style={{ position: "relative", width: 48, height: 48 }}>
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          borderRadius: "50%",
-          border: "2px solid var(--accent)",
-          animation: "pulse-ring 1.5s ease-out infinite",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: 8,
-          borderRadius: "50%",
-          background: "var(--accent-dim)",
-          border: "1px solid var(--accent)",
-        }}
-      />
-      <style>{`
-        @keyframes pulse-ring {
-          0% { transform: scale(0.8); opacity: 1; }
-          100% { transform: scale(1.4); opacity: 0; }
-        }
-      `}</style>
-    </div>
+      <div className="example-bottom"><Check size={14} aria-hidden="true" /> Includes a line reference and a suggested fix</div>
+    </figure>
   )
 }

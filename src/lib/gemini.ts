@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai"
+import { GoogleGenerativeAI, GoogleGenerativeAIFetchError } from "@google/generative-ai"
 import type { ReviewResult, Language } from "@/types/review"
 
 const SYSTEM_PROMPT = `You are an expert code reviewer. Analyze the provided code and return ONLY a valid JSON object — no markdown, no prose, no code fences.
@@ -63,7 +63,11 @@ export async function reviewCode(
     language !== "auto" ? `Language: ${language}\n\n` : ""
   const prompt = `${langHint}Code to review:\n\`\`\`\n${code}\n\`\`\``
 
-  const result = await model.generateContent(prompt)
+  const result = await model.generateContent(prompt).catch(async (error: unknown) => {
+    if (!(error instanceof GoogleGenerativeAIFetchError) || error.status !== 503) throw error
+    await new Promise((resolve) => setTimeout(resolve, 750))
+    return model.generateContent(prompt)
+  })
   const text = result.response.text()
 
   const cleaned = text

@@ -1,0 +1,51 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -232,7 +232,7 @@
+     // restore flipped coordinate system
+     return ctx.restore();
+ };
+-const renderGlyphs = (ctx, glyphs, positions, x, y) => {
++const renderGlyphs = (ctx, glyphs, positions, x, y, bengali = false) => {
+     if (ctx.glyphs)
+         return ctx.glyphs(glyphs, positions, x, y);
+     const scale = 1000 / ctx._fontSize;
+@@ -243,8 +243,9 @@
+     const encodedPositions = positions.map((pos, i) => ({
+         xAdvance: pos.xAdvance * scale,
+         yAdvance: pos.yAdvance * scale,
+-        xOffset: pos.xOffset,
+-        yOffset: pos.yOffset,
++        // Textkit returns offsets in points. The PDF text matrix expects 1000-em units.
++        xOffset: bengali ? pos.xOffset * scale : pos.xOffset,
++        yOffset: bengali ? pos.yOffset * scale : pos.yOffset,
+         advanceWidth: glyphs[i].advanceWidth * advanceWidthScale,
+     }));
+     return _renderGlyphs(ctx, encodedGlyphs, encodedPositions, x, y);
+@@ -1340,7 +1341,7 @@
+     renderAttachments(ctx, run, glyphs);
+     ctx.font(font.type === 'STANDARD' ? font.fullName : font, fontSize);
+     try {
+-        renderGlyphs(ctx, glyphs, run.positions, 0, 0);
++        renderGlyphs(ctx, glyphs, run.positions, 0, 0, run.bengaliText !== undefined);
+     }
+     catch (error) {
+         console.log(error);
+@@ -1400,6 +1401,9 @@
+ const renderLine = (ctx, line) => {
+     if (!line.box)
+         return;
++    // Preserve logical Unicode when a reader copies or searches visually reordered glyphs.
++    const bengali = /[\u0980-\u09ff]/u.test(line.string);
++    if (bengali) ctx.markContent('Span', { actual: line.string });
+     const lineAscent = line.ascent || 0;
+     ctx.save();
+     ctx.translate(line.box.x, line.box.y + lineAscent);
+@@ -1419,6 +1423,7 @@
+         }
+         renderRun(ctx, run);
+     }
++    if (bengali) ctx.endMarkedContent();
+     ctx.restore();
+     ctx.save();
+     ctx.translate(line.box.x, line.box.y);

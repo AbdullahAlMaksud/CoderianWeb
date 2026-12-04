@@ -1,0 +1,57 @@
+diff --git a/lib/textkit.js b/lib/textkit.js
+--- a/lib/textkit.js
++++ b/lib/textkit.js
+@@ -419,6 +419,13 @@
+  * @returns Sliced run
+  */
+ const slice$1 = (start, end, run) => {
++    // Indic vowel signs can expand and reorder. Slice logical text, then shape it.
++    if (run.bengaliText !== undefined) {
++        const text = run.bengaliText.slice(start, end);
++        if (text === run.bengaliText) return run;
++        const shaped = layoutRun(text)({ ...run, bengaliText: text, start: 0, end: text.length });
++        return { ...shaped, start: run.start + start, end: run.start + start + text.length };
++    }
+     const runScale = scale(run);
+     const font = getFont(run);
+     // Get glyph start and end indices
+@@ -1285,6 +1292,7 @@
+             stringIndices,
+             glyphIndices,
+             glyphs: glyphRun.glyphs,
++            ...(/[\u0980-\u09ff]/u.test(runString) ? { bengaliText: runString } : {}),
+         };
+         return result;
+     };
+@@ -1318,7 +1326,11 @@
+     // Positions are created fresh by generateGlyphs earlier in this same
+     // pipeline (and justification mutates them later), so in-place is safe.
+     for (let i = 0; i < run.positions.length; i += 1) {
+-        run.positions[i].yOffset = yOffset;
++        if (run.bengaliText !== undefined) {
++            run.positions[i].yOffset += (run.attributes?.yOffset || 0) * run.attributes.fontSize;
++        } else {
++            run.positions[i].yOffset = yOffset;
++        }
+     }
+     return run;
+ };
+@@ -2687,6 +2699,10 @@
+  * @returns Advanced width run
+  */
+ const advanceWidthBetween$1 = (start, end, run) => {
++    if (run.bengaliText !== undefined) {
++        const part = slice$1(Math.max(0, start - run.start), Math.max(0, end - run.start), run);
++        return advanceWidth$2(part.positions);
++    }
+     const runStart = run.start || 0;
+     const glyphStartIndex = Math.max(0, firstGlyphIndexAt(start - runStart, run));
+     const glyphEndIndex = Math.max(0, firstGlyphIndexAt(end - runStart, run));
+@@ -3162,6 +3178,7 @@
+             return [];
+         // Soft hyphens already in the word are the author's call, so they replace
+         // the pattern set rather than adding to it.
++        if (/[\u0980-\u09ff]/u.test(word) && !word.includes(SOFT_HYPHEN)) return [word];
+         if (word.includes(SOFT_HYPHEN)) {
+             return word.split(SOFT_HYPHEN).flatMap((part) => part.split(AFTER_DASH));
+         }

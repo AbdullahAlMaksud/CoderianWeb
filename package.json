@@ -32,5 +32,9 @@
     "tailwindcss": "^3.4.1",
     "postcss": "^8",
     "autoprefixer": "^10.0.1"
+  },
+  "patchedDependencies": {
+    "@react-pdf/render@4.7.2": "patches/react-pdf-render-4.7.2.patch",
+    "@react-pdf/textkit@7.1.0": "patches/react-pdf-textkit-7.1.0.patch"
   }
 }

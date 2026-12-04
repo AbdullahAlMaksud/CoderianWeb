@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
-import { ChevronDown, Code2, CornerDownRight, GitPullRequest, LoaderCircle, MessageSquare, Moon, Send, Sun } from "lucide-react"
+import { ChevronDown, Code2, GitPullRequest, LoaderCircle, MessageSquare, Moon, Send, Sun } from "lucide-react"
 import { AnimatedLogo } from "@/components/AnimatedLogo"
 import { ExerciseBrief, PracticeExercises } from "@/components/PracticeExercises"
 import { ReviewPanel } from "@/components/ReviewPanel"
@@ -245,18 +245,15 @@ export default function Home() {
       <main>
         <section className="site-width introduction" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <p className="eyebrow"><span aria-hidden="true" /> Code practice with AI feedback</p>
-            <h1 id="hero-title">Get better at<br />writing code<span className="hero-period">.</span></h1>
-            <p className="hero-description">Pick a small problem and write your own solution. Walk through a few inputs, then ask Gemini where to look if you get stuck.</p>
+            <h1 id="hero-title">Practice writing<br />better code.</h1>
+            <p className="hero-description">Write your own solution to a small problem. Get a second look from Gemini in English or বাংলা.</p>
             <div className="hero-actions">
-              <a className="primary-action" href="#practice"><Code2 size={17} aria-hidden="true" /> Choose an exercise</a>
-              <a className="text-action" href="#workspace" onClick={() => setActiveExercise(null)}>Review your own code</a>
+              <a className="primary-action" href="#workspace" onClick={() => setActiveExercise(null)}>Open workspace</a>
+              <a className="text-action" href="#workspace" onClick={loadExample}>Try a sample</a>
             </div>
           </div>
-          <ExampleReview onTryExample={loadExample} />
+          <PracticeExercises selectedId={activeExercise?.id} onSelect={openExercise} />
         </section>
-
-        <PracticeExercises selectedId={activeExercise?.id} onSelect={openExercise} />
 
         <section className="workspace-shell" id="workspace" aria-labelledby="workspace-title" tabIndex={-1}>
           <div className="workspace-heading">
@@ -399,31 +396,5 @@ function EditorSelect({ id, label, value, items, onChange, placeholder, title }:
         </SelectContent>
       </Select>
     </div>
-  )
-}
-
-function ExampleReview({ onTryExample }: { onTryExample: () => void }) {
-  return (
-    <figure className="example-review">
-      <figcaption><span><GitPullRequest size={15} aria-hidden="true" /> Example review</span><span>JavaScript</span></figcaption>
-      <div className="example-code" aria-label="Example JavaScript">
-        <div className="example-file"><Code2 size={14} aria-hidden="true" /> average.js</div>
-        <ol>
-          <li><code><span>const</span> average = (values) =&gt; {"{"}</code></li>
-          <li><code>  <span>const</span> total = values.reduce((sum, n) =&gt; sum + n, 0);</code></li>
-          <li className="marked-line"><code>  <span>return</span> total / values.length;</code></li>
-          <li><code>{"};"}</code></li>
-        </ol>
-      </div>
-      <div className="example-finding">
-        <span className="example-marker" aria-hidden="true"><CornerDownRight size={19} strokeWidth={1.45} /></span>
-        <div>
-          <p className="example-meta">Line 3 <span aria-hidden="true">·</span> Warning</p>
-          <p className="example-title">What if the array is empty?</p>
-          <p className="example-detail">With no values, this line divides 0 by 0. Decide what the function should return when there’s nothing to average.</p>
-        </div>
-      </div>
-      <div className="example-bottom"><a className="text-action" href="#workspace" onClick={onTryExample}>Try this example in the editor</a></div>
-    </figure>
   )
 }

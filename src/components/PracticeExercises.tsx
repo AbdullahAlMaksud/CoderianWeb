@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react"
 import { CODING_EXERCISES, type CodingExercise } from "@/lib/exercises"
 
 interface PracticeExercisesProps {
@@ -7,22 +8,19 @@ interface PracticeExercisesProps {
 
 export function PracticeExercises({ selectedId, onSelect }: PracticeExercisesProps) {
   return (
-    <section className="site-width practice-section" id="practice" aria-labelledby="practice-title" tabIndex={-1}>
-      <div className="practice-heading">
-        <h2 id="practice-title">Pick a problem to work through</h2>
-        <p>Try a solution first. If you get stuck, send what you have and use the feedback to decide what to try next.</p>
-      </div>
+    <section className="practice-section" id="practice" aria-labelledby="practice-title" tabIndex={-1}>
+      <h2 id="practice-title">Practice exercises</h2>
       <ul className="practice-grid">
         {CODING_EXERCISES.map((exercise) => (
-          <li key={exercise.id} className="practice-card">
-            <p className="practice-topic">{exercise.topic}</p>
-            <h3>{exercise.title}</h3>
-            <p className="practice-task">{exercise.task}</p>
-            <a className="text-action" href="#workspace"
-              aria-label={"Open exercise, " + exercise.title}
+          <li key={exercise.id}>
+            <a href="#workspace" className="practice-link"
               aria-current={selectedId === exercise.id || undefined}
               onClick={() => onSelect(exercise)}>
-              Open exercise
+              <span>
+                <span className="practice-topic">{exercise.topic}</span>
+                <span className="practice-title">{exercise.title}</span>
+              </span>
+              <ArrowUpRight size={17} aria-hidden="true" />
             </a>
           </li>
         ))}
